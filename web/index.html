@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <title>Ludo</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" id="custom-css" href="https://dados.ludo/custom.css">
+</head>
+<body>
+  <div id="backdrop" aria-hidden="true">
+    <div class="bd-layer" id="bd-a"></div>
+    <div class="bd-layer" id="bd-b"></div>
+    <div id="bd-shade"></div>
+  </div>
+
+  <header id="topbar">
+    <div class="brand" aria-label="Ludo"><span class="brand-dot"></span>ludo</div>
+    <div id="running-chip" hidden></div>
+    <div class="status">
+      <span id="pad-status"></span>
+      <time id="clock"></time>
+    </div>
+  </header>
+
+  <main id="home">
+    <section id="hero" data-nav-group="hero">
+      <div id="hero-logo"></div>
+      <h1 id="hero-title"></h1>
+      <p id="hero-sub"></p>
+      <dl id="hero-meta"></dl>
+      <div class="hero-actions" id="hero-actions"></div>
+    </section>
+
+    <nav id="tabs" aria-label="Filtro da biblioteca">
+      <span class="tab-glyph" data-glyph="lb"></span>
+      <button class="tab" data-tab="recent">Recentes</button>
+      <button class="tab" data-tab="all">Todos</button>
+      <button class="tab" data-tab="fav">Favoritos</button>
+      <span class="tab-glyph" data-glyph="rb"></span>
+      <span id="tab-count"></span>
+    </nav>
+
+    <div id="shelf" data-nav-group="shelf">
+      <div id="shelf-track"></div>
+      <p id="shelf-empty" hidden></p>
+    </div>
+  </main>
+
+  <footer id="hints"></footer>
+  <div id="layers"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="drop-veil"><p>Solte para adicionar à biblioteca</p></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
