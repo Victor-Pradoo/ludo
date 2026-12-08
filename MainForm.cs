@@ -359,7 +359,10 @@ public sealed class MainForm : Form
             cw.Settings.IsGeneralAutofillEnabled = false;
             cw.Settings.AreDevToolsEnabled = true;
             cw.SetVirtualHostNameToFolderMapping("app.ludo", AppPaths.Web, CoreWebView2HostResourceAccessKind.Allow);
-            cw.SetVirtualHostNameToFolderMapping("dados.ludo", AppPaths.Data, CoreWebView2HostResourceAccessKind.Allow);
+            // Capas e custom.css são entregues pelo próprio Ludo, e não por um mapeamento de pasta:
+            // o WebView2 às vezes recebia "acesso negado" ao ler %APPDATA%\Ludo, e as capas sumiam.
+            cw.AddWebResourceRequestedFilter("https://dados.ludo/*", CoreWebView2WebResourceContext.All);
+            cw.WebResourceRequested += OnDataRequested;
             cw.WebMessageReceived += OnWebMessage;
             cw.NewWindowRequested += (_, e) => { e.Handled = true; SystemIntegration.OpenUrl(e.Uri); };
             cw.NavigationStarting += (_, e) =>
@@ -378,6 +381,61 @@ public sealed class MainForm : Form
             MessageBox.Show("Não foi possível iniciar a interface (WebView2).\n\n" + ex.Message, "Ludo",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private static readonly Dictionary<string, string> Mime = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".webp"] = "image/webp",
+        [".gif"] = "image/gif", [".ico"] = "image/x-icon", [".bmp"] = "image/bmp", [".css"] = "text/css; charset=utf-8",
+    };
+    private int _dataErrors;
+
+    /// <summary>Serve https://dados.ludo/art/* e /custom.css (só isso: settings.json tem a chave da API).</summary>
+    private async void OnDataRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        var env = _web.CoreWebView2.Environment;
+        string rel;
+        try { rel = Uri.UnescapeDataString(new Uri(e.Request.Uri).AbsolutePath).TrimStart('/').Replace('/', '\\'); }
+        catch { e.Response = env.CreateWebResourceResponse(null, 400, "Bad Request", ""); return; }
+
+        var root = Path.GetFullPath(AppPaths.Data).TrimEnd('\\') + "\\";
+        var full = Path.GetFullPath(Path.Combine(root, rel));
+        var allowed = full.StartsWith(root + "art\\", StringComparison.OrdinalIgnoreCase)
+                      || full.Equals(AppPaths.CustomCss, StringComparison.OrdinalIgnoreCase);
+        var type = Mime.GetValueOrDefault(Path.GetExtension(full));
+        if (!allowed || type == null)
+        {
+            e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
+            return;
+        }
+
+        var deferral = e.GetDeferral();
+        try
+        {
+            var bytes = await Task.Run(() =>
+            {
+                if (!File.Exists(full)) return null;
+                using var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var ms = new MemoryStream();
+                fs.CopyTo(ms);
+                return ms.ToArray();
+            });
+            if (bytes == null)
+            {
+                e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
+                return;
+            }
+            // Os nomes das imagens mudam a cada download, então podem ficar em cache; o CSS não.
+            var cache = type.StartsWith("image/") ? "max-age=31536000, immutable" : "no-cache";
+            e.Response = env.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK",
+                $"Content-Type: {type}\r\nCache-Control: {cache}\r\nAccess-Control-Allow-Origin: https://app.ludo");
+        }
+        catch (Exception ex)
+        {
+            if (_dataErrors++ < 5) Log.Error($"Não consegui ler {full}", ex);
+            e.Response = env.CreateWebResourceResponse(null, 500, "Error", "");
+        }
+        finally { deferral.Complete(); }
     }
 
     private void Post(object payload)
