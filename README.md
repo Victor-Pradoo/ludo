@@ -9,6 +9,7 @@ Put any file in it and play: executables, shortcuts, Steam/Epic links, ROMs, bat
 ## Features
 
 - **Any file is a game**: `.exe`, `.lnk`, `.url`, ROMs, `.bat`/`.cmd` or a game folder. Drag and drop onto the window, use the menu, or drop files in a watched library folder.
+- **Find games on your PC**: scan folders or whole drives for installed games (Steam, GOG, Epic, Xbox app, Unity, Unreal and more), add them in one go, and optionally keep watching for new ones.
 - **Automatic identification** from the game's own files (store manifests, shortcut names, ROM headers, executable metadata).
 - **Automatic artwork** from Steam and SteamGridDB, plus the executable's icon and a dominant color. Games without art get a generated cover.
 - **Association screen** to review how a game was identified, pick the right match, choose each image, and set which program opens it.
@@ -88,6 +89,19 @@ Any file works: `.exe`, `.lnk` shortcuts, Steam/Epic `.url` shortcuts, ROMs, `.b
 - **put them in a library folder**. The default is `Documents\Ludo\Biblioteca`, and you can add more. Ludo watches these folders: anything added shows up, anything removed disappears.
 
 A shortcut to an `.exe` is enough; the game does not need to be in the library folder. Give the shortcut a clear name (for example `Ocarina of Time.lnk`), because the name is used to find the artwork when the game has no store files.
+
+### Finding games on your PC
+
+The quickest way to fill the shelf: **Menu > Procurar jogos no PC** (Find games on this PC). It is also the main button when the shelf is empty, and it is available in Settings.
+
+1. Choose where to look. Ludo suggests the Steam libraries and common game folders it finds, and lists each drive. **Scanning a whole drive can take several minutes**, so pick only the places where your games are concentrated when you can.
+2. Ludo goes through the folders and recognizes games by the files they carry: Steam, GOG, Epic and Xbox app installs, games made with Unity, Unreal Engine, Godot, GameMaker, Ren'Py or RPG Maker, console ports with `.otr`/`.o2r` data, and games that use the Steam, GOG Galaxy or Epic online services. It does not look inside a folder it already recognized as a game, and it skips system folders.
+3. Review the list. Recognized games come checked. Programs that only *might* be games (they ship libraries games use, such as SDL; often emulators) are listed separately and unchecked.
+4. **Adicionar** (Add) creates a shortcut for each checked game in the library folder, and Ludo identifies it and fetches its artwork like any other game.
+
+Games you uncheck are not suggested again (Settings > **Voltar a sugerir jogos recusados** undoes this). Games already on the shelf, including ones you removed, are never added twice.
+
+**Automatic scanning**: keep **"Procurar jogos novos nesses lugares sozinho"** (Look for new games in these places on my own) turned on, and Ludo checks the same places every few hours in the background, never while a game is running. New games show up on the shelf by themselves, with a notification. Only recognized games are added automatically, never the "might be a game" ones. You can turn this off in **Settings > Procurar jogos**.
 
 ## Identification and artwork
 
@@ -173,6 +187,7 @@ Ludo is a .NET 10 Windows Forms app hosting a WebView2 interface written in plai
 | `Library/Identifier.cs` | Game identification |
 | `Library/ArtService.cs` | Steam and SteamGridDB lookups, icon extraction and dominant color |
 | `Library/LibraryService.cs` | Library storage, folder scanning and watching |
+| `Library/GameScanner.cs` | Finds installed games in folders and drives, and creates their shortcuts |
 | `Library/GameRunner.cs` | Launches games, follows their processes (including games started through a launcher), closes them and counts play time |
 | `SystemIntegration.cs` | Start with Windows, Game Bar setting, power options |
 | `web/` | The interface |

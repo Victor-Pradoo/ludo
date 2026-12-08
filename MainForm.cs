@@ -16,6 +16,10 @@ public sealed class MainForm : Form
     private readonly ControllerService _pads = new();
     private readonly EventWaitHandle _showEvent;
     private readonly System.Windows.Forms.Timer _stateTimer = new() { Interval = 120 };
+    private readonly System.Windows.Forms.Timer _autoScanTimer = new() { Interval = 90_000 };
+    private CancellationTokenSource? _scanCts;
+    private bool _scanIsAuto;
+    private List<ScanCandidate> _scanResults = new();
     private bool _allowShow;
     private bool _ready;
     private volatile bool _dirty = true;
@@ -62,6 +66,14 @@ public sealed class MainForm : Form
             if (_dirty && _ready) { _dirty = false; PushState(); }
         };
         _stateTimer.Start();
+
+        // Procura automática de jogos novos: confere 90 s depois de abrir e depois a cada 30 min.
+        _autoScanTimer.Tick += (_, _) =>
+        {
+            _autoScanTimer.Interval = 30 * 60_000;
+            _ = AutoScanAsync();
+        };
+        _autoScanTimer.Start();
 
         new Thread(() =>
         {
@@ -238,6 +250,97 @@ public sealed class MainForm : Form
         finally { _closing = false; }
     }
 
+    // ---------------- procura de jogos ----------------
+
+    private void StartManualScan(List<string> paths)
+    {
+        _scanCts?.Cancel(); // uma procura automática em andamento dá lugar a esta
+        var cts = new CancellationTokenSource();
+        _scanCts = cts;
+        _scanIsAuto = false;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Log.Info("Procurando jogos em: " + string.Join("; ", paths));
+        Task.Run(() =>
+        {
+            int dirs = 0;
+            List<ScanCandidate> found;
+            try
+            {
+                found = GameScanner.Scan(paths, p =>
+                {
+                    dirs = p.Dirs;
+                    Ui(() => Post(new { @event = "scanProgress", dirs = p.Dirs, found = p.Found, current = p.Current }));
+                }, cts.Token);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Procura de jogos", ex);
+                found = new();
+            }
+            var (fresh, known) = _lib.FilterNew(found);
+            Log.Info($"Procura terminou: {dirs} pastas, {found.Count} jogos ({fresh.Count} novos) em {sw.Elapsed.TotalSeconds:0}s");
+            Ui(() =>
+            {
+                if (_scanCts != cts) return; // foi substituída por outra procura
+                _scanCts = null;
+                _scanResults = fresh;
+                Post(new
+                {
+                    @event = "scanDone",
+                    cancelled = cts.IsCancellationRequested,
+                    dirs,
+                    known,
+                    seconds = (int)sw.Elapsed.TotalSeconds,
+                    candidates = fresh.Select(c => new { exe = c.Exe, folder = c.Folder, title = c.Title, kind = c.Kind, reason = c.Reason }),
+                });
+            });
+        });
+    }
+
+    /// <summary>Procura jogos novos nos lugares escolhidos, em segundo plano, e já os adiciona.</summary>
+    private async Task AutoScanAsync()
+    {
+        var st = _lib.Settings;
+        if (!st.AutoScan || st.ScanLocations.Count == 0 || _scanCts != null) return;
+        if (_runner.Current != null) return; // não disputa o disco com um jogo aberto
+        if (st.LastAutoScan is DateTime last && DateTime.Now - last < TimeSpan.FromHours(3)) return;
+
+        var cts = new CancellationTokenSource();
+        _scanCts = cts;
+        _scanIsAuto = true;
+        try
+        {
+            var paths = st.ScanLocations.Where(Directory.Exists).ToList();
+            var found = await Task.Run(() =>
+            {
+                var t = Thread.CurrentThread;
+                var prio = t.Priority;
+                t.Priority = ThreadPriority.BelowNormal;
+                try { return GameScanner.Scan(paths, null, cts.Token); }
+                finally { t.Priority = prio; }
+            });
+            if (cts.IsCancellationRequested) return;
+            st.LastAutoScan = DateTime.Now;
+            _lib.SaveSettings();
+
+            var (fresh, _) = _lib.FilterNew(found);
+            var sure = fresh.Where(c => c.Kind == "jogo").ToList();
+            Log.Info($"Procura automática: {found.Count} jogos, {sure.Count} novos");
+            if (sure.Count == 0) return;
+            var created = await Task.Run(() => _lib.AddScanned(sure));
+            if (created.Count == 0) return;
+            var names = string.Join(", ", sure.Take(3).Select(c => c.Title)) + (sure.Count > 3 ? $" e mais {sure.Count - 3}" : "");
+            var text = (created.Count == 1 ? "Jogo novo na estante: " : $"{created.Count} jogos novos na estante: ") + names;
+            if (IsForeground) Toast(text);
+            else _tray.ShowBalloonTip(6000, "Ludo", text, ToolTipIcon.Info);
+        }
+        catch (Exception ex) { Log.Error("Procura automática", ex); }
+        finally
+        {
+            if (_scanCts == cts) { _scanCts = null; _scanIsAuto = false; }
+        }
+    }
+
     // ---------------- WebView2 ----------------
 
     private async Task InitWebAsync()
@@ -334,6 +437,11 @@ public sealed class MainForm : Form
             else Toast(ex.Message);
         }
     }
+
+    private static List<string> Strings(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
+            ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList()
+            : new();
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -497,6 +605,56 @@ public sealed class MainForm : Form
                 MarkDirty();
                 return null;
             }
+            // ---------- procura de jogos ----------
+            case "scanLocations":
+            {
+                var locs = await Task.Run(GameScanner.Locations);
+                var saved = _lib.Settings.ScanLocations;
+                return new
+                {
+                    locations = locs.Select(l => new { path = l.Path, label = l.Label, detail = l.Detail, suggested = l.Suggested, drive = l.Drive }),
+                    saved,
+                    autoScan = _lib.Settings.AutoScan,
+                    ignored = _lib.Settings.ScanIgnored.Count,
+                };
+            }
+            case "pickScanFolder":
+            {
+                using var dlg = new FolderBrowserDialog { Description = "Onde procurar jogos", UseDescriptionForTitle = true };
+                return dlg.ShowDialog(this) == DialogResult.OK ? dlg.SelectedPath : null;
+            }
+            case "startScan":
+            {
+                var paths = Strings(msg, "paths").Where(Directory.Exists).ToList();
+                if (paths.Count == 0) throw new InvalidOperationException("Escolha pelo menos um lugar para procurar.");
+                _lib.Settings.ScanLocations = paths;
+                _lib.Settings.AutoScan = Bool(msg, "autoScan");
+                _lib.SaveSettings();
+                StartManualScan(paths);
+                return null;
+            }
+            case "cancelScan":
+                if (!_scanIsAuto) _scanCts?.Cancel();
+                return null;
+            case "addScanned":
+            {
+                var chosen = new HashSet<string>(Strings(msg, "exes"), StringComparer.OrdinalIgnoreCase);
+                var refused = Strings(msg, "ignored");
+                foreach (var r in refused)
+                    if (!_lib.Settings.ScanIgnored.Contains(r, StringComparer.OrdinalIgnoreCase)) _lib.Settings.ScanIgnored.Add(r);
+                if (refused.Count > 0) _lib.SaveSettings();
+                var games = _scanResults.Where(c => chosen.Contains(c.Exe)).ToList();
+                var created = await Task.Run(() => _lib.AddScanned(games));
+                _scanResults = new();
+                MarkDirty();
+                return created.Count;
+            }
+            case "forgetIgnored":
+                _lib.Settings.ScanIgnored.Clear();
+                _lib.SaveSettings();
+                MarkDirty();
+                return null;
+
             case "removeLibraryFolder":
             {
                 var path = Str(msg, "path");
@@ -574,6 +732,7 @@ public sealed class MainForm : Form
                 case "sounds": st.Sounds = p.Value.GetBoolean(); break;
                 case "hideOnLaunch": st.HideOnLaunch = p.Value.GetBoolean(); break;
                 case "guideOpens": st.GuideOpens = p.Value.GetBoolean(); break;
+                case "autoScan": st.AutoScan = p.Value.GetBoolean(); break;
                 case "closeCombo":
                     var c = p.Value.GetString();
                     st.CloseCombo = c is "back-start" or "lb-rb-back-start" or "guide" or "off" ? c : "back-start";

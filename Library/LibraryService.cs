@@ -313,6 +313,61 @@ public sealed class LibraryService
         Notify();
     }
 
+    // ---------------- procura de jogos ----------------
+
+    /// <summary>Tira da lista o que já está na biblioteca (inclusive jogos escondidos) ou foi recusado antes.</summary>
+    public (List<ScanCandidate> New, int Known) FilterNew(List<ScanCandidate> found)
+    {
+        var exes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in Snapshot())
+        {
+            foreach (var p in new[] { g.Origin, g.Path })
+            {
+                if (string.IsNullOrEmpty(p) || p.Contains("://")) continue;
+                if (Directory.Exists(p)) { dirs.Add(p.TrimEnd('\\')); continue; }
+                var target = p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Identifier.ResolveShortcut(p) : p;
+                if (target != null) exes.Add(target);
+            }
+        }
+        foreach (var e in Settings.ScanIgnored) exes.Add(e);
+
+        var fresh = new List<ScanCandidate>();
+        foreach (var c in found)
+        {
+            var prefix = c.Folder + "\\";
+            bool known = exes.Contains(c.Exe) || dirs.Contains(c.Folder)
+                         || exes.Any(e => e.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                         || dirs.Any(d => d.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || c.Folder.StartsWith(d + "\\", StringComparison.OrdinalIgnoreCase));
+            if (!known) fresh.Add(c);
+        }
+        return (fresh, found.Count - fresh.Count);
+    }
+
+    /// <summary>Pasta da biblioteca onde a procura cria os atalhos (a padrão, se estiver na lista).</summary>
+    public string ShortcutFolder()
+    {
+        var folder = Settings.LibraryFolders.FirstOrDefault(f => Same(f, AppPaths.DefaultLibraryFolder))
+                     ?? Settings.LibraryFolders.FirstOrDefault(Directory.Exists);
+        if (folder == null)
+        {
+            folder = AppPaths.DefaultLibraryFolder;
+            Settings.LibraryFolders.Add(folder);
+            SaveSettings();
+            Directory.CreateDirectory(folder);
+            StartWatching();
+        }
+        return folder;
+    }
+
+    /// <summary>Cria os atalhos dos jogos escolhidos na pasta da biblioteca e já os coloca na estante.</summary>
+    public List<string> AddScanned(IEnumerable<ScanCandidate> games)
+    {
+        var created = GameScanner.CreateShortcuts(games, ShortcutFolder());
+        if (created.Count > 0) ScanFolders();
+        return created;
+    }
+
     // ---------------- pastas da biblioteca ----------------
 
     public void ScanFolders()

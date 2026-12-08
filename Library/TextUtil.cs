@@ -23,12 +23,14 @@ public static class TextUtil
         var s = raw;
         s = s.Replace('™', ' ').Replace('®', ' ').Replace('©', ' ');
         s = Regex.Replace(s, @"[\(\[\{][^\)\]\}]*[\)\]\}]", " ");                 // (USA) [!] {v1}
+        // sites de onde o jogo foi baixado: "Jogo-SteamRIP.com", "Jogo.RexaGames.com"
+        s = Regex.Replace(s, @"[\s._-]*(www\.)?[A-Za-z0-9-]+\.(com|net|org|ru|xyz)\b", " ", RegexOptions.IgnoreCase);
         s = Regex.Replace(s, @"-?(Win64|Win32|WinGDK)?-Shipping$", "", RegexOptions.IgnoreCase);
         s = Regex.Replace(s, @"\bv?\d+(\.\d+){1,3}[a-z]?\b", " ", RegexOptions.IgnoreCase); // versões
         s = s.Replace('_', ' ').Replace('.', ' ').Replace('+', ' ');
         if (!s.Contains(' ') && Regex.IsMatch(s, "[a-z][A-Z]"))
             s = Regex.Replace(s, @"(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=\d)", " "); // OcarinaOfTime
-        s = Regex.Replace(s, @"\b(x64|x86|win64|win32|dx11|dx12|final|repack|multi\d*|portable|retail)\b", " ",
+        s = Regex.Replace(s, @"\b(x64|x86|win64|win32|dx11|dx12|final|repack|multi\d*|portable|retail|fitgirl|dodi|elamigos|steamrip|codex|skidrow|empress|tenoke)\b", " ",
             RegexOptions.IgnoreCase);
         s = Regex.Replace(s, @"\s+", " ").Trim(' ', '-', ',');
         // "Legend of Zelda, The - Ocarina of Time" -> "The Legend of Zelda - Ocarina of Time"

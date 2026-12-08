@@ -424,3 +424,46 @@ body.dropping #drop-veil { display: grid; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- procurar jogos no PC ---------- */
+.check {
+  flex: none; width: 1.55rem; height: 1.55rem; border-radius: .4rem;
+  border: .14rem solid var(--ink-2); position: relative;
+  transition: background 140ms, border-color 140ms;
+}
+[aria-pressed="true"] > .check { background: var(--accent); border-color: var(--accent); }
+[aria-pressed="true"] > .check::after {
+  content: ""; position: absolute; left: .42rem; top: .14rem; width: .42rem; height: .8rem;
+  border: solid var(--accent-ink); border-width: 0 .18rem .18rem 0; transform: rotate(45deg);
+}
+.badge {
+  flex: none; padding: .15rem .6rem; border-radius: 99rem; font-size: .82rem;
+  background: var(--bg-3); color: var(--ink-2);
+}
+.badge.slow { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.callout {
+  margin: -1rem 0 1.2rem; padding: 1rem 1.2rem; max-width: 56rem;
+  border-radius: .7rem; border-left: .3rem solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-2));
+  color: var(--ink-2); font-size: 1rem; line-height: 1.45;
+}
+.callout b { color: var(--ink); }
+.scan-stats { display: flex; gap: 4rem; margin: .4rem 0 1.6rem; }
+.scan-stats div { display: flex; flex-direction: column; }
+.scan-stats b {
+  font-family: var(--font-display); font-weight: 650; font-stretch: 80%;
+  font-size: 4rem; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.scan-stats div:first-child b { color: var(--accent); }
+.scan-stats span { color: var(--ink-2); font-size: 1rem; margin-top: .3rem; }
+.scan-bar { height: .32rem; border-radius: 99rem; background: var(--bg-3); overflow: hidden; max-width: 56rem; }
+.scan-bar span {
+  display: block; width: 30%; height: 100%; border-radius: inherit; background: var(--accent);
+  animation: scan-slide 1.3s var(--ease) infinite alternate;
+}
+@keyframes scan-slide { from { transform: translateX(-10%); } to { transform: translateX(245%); } }
+.scan-current {
+  margin: .8rem 0 0; max-width: 56rem; color: var(--ink-2); font-size: .9rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.btn:disabled { opacity: .45; }

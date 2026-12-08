@@ -42,6 +42,19 @@ Qualquer arquivo serve: `.exe`, atalho `.lnk`, atalho da Steam/Epic `.url`, ROM,
 - **Menu > Adicionar arquivos / Adicionar pasta de jogo**; ou
 - **Coloque na pasta da biblioteca** (`Documentos\Ludo\Biblioteca`, dá para adicionar outras). O Ludo vigia essas pastas: o que entrar aparece, o que sair some.
 
+### Procurar jogos no PC
+
+O jeito mais rápido de encher a estante: **Menu > Procurar jogos no PC**. Também é o botão principal com a estante vazia e fica em Configurações.
+
+1. Escolha onde procurar. O Ludo sugere as bibliotecas da Steam e pastas de jogos que encontrar, e lista cada disco. **Procurar um disco inteiro pode levar vários minutos**: quando der, marque só os lugares onde seus jogos estão concentrados.
+2. O Ludo percorre as pastas e reconhece os jogos pelos arquivos que eles têm: instalações da Steam, GOG, Epic e do app Xbox, jogos feitos na Unity, Unreal Engine, Godot, GameMaker, Ren'Py ou RPG Maker, ports de console com dados `.otr`/`.o2r` e jogos que usam os serviços online da Steam, do GOG Galaxy ou da Epic. Ele não entra nas pastas de um jogo já reconhecido e pula as pastas do sistema.
+3. Confira a lista. Os jogos reconhecidos vêm marcados. Programas que *talvez* sejam jogos (têm bibliotecas usadas por jogos, como a SDL; muitas vezes são emuladores) aparecem à parte, desmarcados.
+4. **Adicionar** cria um atalho para cada jogo marcado na pasta da biblioteca, e o Ludo identifica e busca a capa como faz com qualquer jogo.
+
+Os jogos desmarcados não são sugeridos de novo (Configurações > **Voltar a sugerir jogos recusados** desfaz isso). Jogos que já estão na estante, inclusive os que você tirou dela, nunca entram duas vezes.
+
+**Procura automática:** deixe ligado **"Procurar jogos novos nesses lugares sozinho"** e o Ludo confere os mesmos lugares a cada poucas horas, em segundo plano e nunca com um jogo aberto. Os jogos novos aparecem na estante sozinhos, com um aviso. Só entram sozinhos os jogos reconhecidos, nunca os "talvez". Dá para desligar em **Configurações > Procurar jogos**.
+
 ## Identificação automática e capas
 
 Quando um arquivo entra, o Ludo descobre qual jogo é olhando os arquivos do próprio jogo, nesta ordem:

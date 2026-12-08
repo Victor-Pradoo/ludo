@@ -54,6 +54,8 @@ host?.addEventListener('message', e => {
     case 'input': setInput(m.kind); onButton(m.button, m.repeat); break;
     case 'shown': onShown(); break;
     case 'toast': toast(m.text); break;
+    case 'scanProgress': scanUi?.progress(m); break;
+    case 'scanDone': scanUi?.done(m); break;
     case 'closing':
       while (layers.length) closeTop(true);
       focusSelected(true);
@@ -279,8 +281,10 @@ function renderHero(g) {
       title.className = '';
       sub.innerHTML = 'Arraste jogos, atalhos ou ROMs para esta tela, ou coloque-os na pasta da biblioteca: o Ludo reconhece cada um e busca a capa sozinho.';
       meta.innerHTML = '';
+      sub.innerHTML = 'Deixe o Ludo procurar os jogos instalados no PC, ou arraste jogos, atalhos e ROMs para esta tela. Ele reconhece cada um e busca a capa sozinho.';
       actions.innerHTML = `
-        <button class="btn primary" data-nav data-act="add-files">${glyph('a')}Adicionar arquivos</button>
+        <button class="btn primary" data-nav data-act="scan">${glyph('a')}Procurar jogos no PC</button>
+        <button class="btn plain" data-nav data-act="add-files">Adicionar arquivos</button>
         <button class="btn plain" data-nav data-act="open-lib">Abrir a pasta da biblioteca</button>`;
     } else {
       title.textContent = S.tab === 'fav' ? 'Seus favoritos aparecem aqui' : 'Nada por aqui';
@@ -326,6 +330,7 @@ $('#hero-actions').addEventListener('click', e => {
     case 'assoc': if (g) openAssoc(g.id); break;
     case 'add-files': call('pickFiles').catch(() => {}); break;
     case 'open-lib': call('openPath', { path: S.settings.libraryFolders?.[0] || S.defaultFolder }); break;
+    case 'scan': openScan(); break;
   }
 });
 
@@ -627,6 +632,7 @@ function openMenu() {
       <div class="menu-title">Menu</div>
       <button class="menu-item" data-nav data-act="add-files">Adicionar arquivos</button>
       <button class="menu-item" data-nav data-act="add-folder">Adicionar pasta de jogo</button>
+      <button class="menu-item" data-nav data-act="scan">Procurar jogos no PC</button>
       <button class="menu-item" data-nav data-act="open-lib">Abrir a pasta da biblioteca</button>
       <button class="menu-item" data-nav data-act="settings">Configurações</button>
       <hr>
@@ -643,6 +649,7 @@ function openMenu() {
         switch (b.dataset.act) {
           case 'add-files': closeLayer(layer); call('pickFiles').catch(() => {}); break;
           case 'add-folder': closeLayer(layer); act(call('pickGameFolder')).catch(() => {}); break;
+          case 'scan': closeLayer(layer); openScan(); break;
           case 'open-lib': closeLayer(layer); call('openPath', { path: S.settings.libraryFolders?.[0] || S.defaultFolder }); break;
           case 'settings': closeLayer(layer); openSettings(); break;
           case 'hide': closeLayer(layer); call('hide'); break;
@@ -742,6 +749,14 @@ function openSettings() {
         <button class="btn plain" data-nav data-act="missing-art">Buscar capas que faltam</button>
       </div>
 
+      <h3>Procurar jogos</h3>
+      <p class="note">O Ludo procura jogos instalados em pastas ou discos e cria os atalhos na pasta da biblioteca.</p>
+      <div id="scan-settings" style="margin-top:1rem"></div>
+      <div class="actions">
+        <button class="btn plain" data-nav data-act="scan">Procurar jogos no PC</button>
+        <button class="btn plain" data-nav data-act="forget-ignored" id="forget-ignored">Voltar a sugerir jogos recusados</button>
+      </div>
+
       <h3>Pastas da biblioteca</h3>
       <p class="note">Tudo o que você colocar nessas pastas aparece no Ludo: executáveis, atalhos, ROMs ou a pasta inteira de um jogo. Uma imagem com o mesmo nome do arquivo (Zelda.exe e Zelda.png) vira a capa.</p>
       <div id="folders" style="margin-top:1rem"></div>
@@ -780,6 +795,7 @@ function openSettings() {
           t.setAttribute('aria-pressed', on);
           if (key === 'startup') act(call('setStartup', { on }), on ? 'O Ludo vai iniciar com o Windows.' : 'O Ludo não inicia mais com o Windows.').catch(() => {});
           else if (key === 'gameBar') act(call('setGameBarGuide', { disabled: on })).catch(() => {});
+          else if (key === 'autoScan') { S.settings.autoScan = on; call('saveSettings', { settings: { autoScan: on } }); layer.refresh(); }
           else { S.settings[key] = on; applyTheme(); heroKey = ''; renderHero(selectedGame()); call('saveSettings', { settings: { [key]: on } }); }
           return;
         }
@@ -800,6 +816,8 @@ function openSettings() {
               act(call('removeLibraryFolder', { path: b.dataset.path })).catch(() => {});
             break;
           case 'new-assoc': openAssocEditor(null); break;
+          case 'scan': openScan(); break;
+          case 'forget-ignored': act(call('forgetIgnored'), 'Os jogos recusados voltam a ser sugeridos na próxima procura.').catch(() => {}); break;
           case 'edit-assoc': openAssocEditor(S.settings.associations.find(a => a.id === b.dataset.id)); break;
           case 'remove-assoc': act(call('removeAssociation', { associationId: b.dataset.id }), 'Associação removida.').catch(() => {}); break;
         }
@@ -828,6 +846,13 @@ function openSettings() {
         toggleRow('hideOnLaunch', 'Esconder o Ludo ao abrir um jogo', '', st.hideOnLaunch) +
         toggleRow('fullscreen', 'Tela cheia', 'Também alterna com F11', st.fullscreen);
       $$('[data-accent]', el).forEach(s => s.setAttribute('aria-pressed', s.dataset.accent === st.accent));
+      const locs = st.scanLocations || [];
+      $('#scan-settings', el).innerHTML = locs.length
+        ? toggleRow('autoScan', 'Procurar jogos novos sozinho', `A cada poucas horas, em segundo plano e nunca com um jogo aberto. Lugares: ${esc(locs.join(' · '))}`, st.autoScan)
+        : '<p class="note">Nenhuma procura feita ainda.</p>';
+      const ign = (st.scanIgnored || []).length;
+      $('#forget-ignored', el).hidden = !ign;
+      $('#forget-ignored', el).textContent = `Voltar a sugerir jogos recusados (${ign})`;
       const folders = st.libraryFolders || [];
       $('#folders', el).innerHTML = folders.length ? folders.map(f => `
         <div class="list-item"><span class="txt"><b>${esc(f.split('\\').filter(Boolean).pop())}</b><small>${esc(f)}</small></span>
@@ -846,10 +871,221 @@ function openSettings() {
   });
 }
 
+/* ---------------- procurar jogos no PC ---------------- */
+
+let scanUi = null;
+
+function openScan() {
+  sfx('ok');
+  const st = { stage: 'pick', locations: [], chosen: new Set(), auto: true, results: [], picked: new Set(), info: null, scanning: false };
+  const layer = openLayer({
+    kind: 'settings', className: 'settings scan',
+    html: `<div class="sheet"><div class="sheet-inner" id="scan-body"><h2>Procurar jogos no PC</h2><p class="lead">Carregando os lugares…</p></div></div>`,
+    onClose() {
+      if (st.scanning) call('cancelScan').catch(() => {});
+      scanUi = null;
+    },
+    init(el) {
+      el.addEventListener('click', e => {
+        const loc = e.target.closest('[data-loc]');
+        if (loc) {
+          const p = loc.dataset.loc;
+          st.chosen.has(p) ? st.chosen.delete(p) : st.chosen.add(p);
+          loc.setAttribute('aria-pressed', st.chosen.has(p));
+          updatePickButton();
+          return;
+        }
+        const pick = e.target.closest('[data-pick]');
+        if (pick) {
+          const x = pick.dataset.pick;
+          st.picked.has(x) ? st.picked.delete(x) : st.picked.add(x);
+          pick.setAttribute('aria-pressed', st.picked.has(x));
+          updateAddButton();
+          return;
+        }
+        const b = e.target.closest('[data-act]');
+        if (!b) return;
+        switch (b.dataset.act) {
+          case 'auto': st.auto = !st.auto; b.setAttribute('aria-pressed', st.auto); break;
+          case 'other': pickOther(); break;
+          case 'start': start(); break;
+          case 'stop': call('cancelScan').catch(() => {}); b.disabled = true; b.textContent = 'Parando…'; break;
+          case 'add': add(); break;
+          case 'again': st.stage = 'pick'; render(); break;
+          case 'all': st.results.forEach(r => st.picked.add(r.exe)); render(); break;
+          case 'none': st.picked.clear(); render(); break;
+          case 'close': closeLayer(layer); break;
+        }
+      });
+      call('scanLocations').then(r => {
+        st.locations = r.locations;
+        st.auto = r.saved.length ? r.autoScan : true;
+        const saved = new Set(r.saved.map(p => p.toLowerCase()));
+        for (const l of r.locations) if (saved.size ? saved.has(l.path.toLowerCase()) : l.suggested) st.chosen.add(l.path);
+        // pastas escolhidas antes que não estão entre as sugestões
+        for (const p of r.saved) if (!r.locations.some(l => l.path.toLowerCase() === p.toLowerCase())) {
+          st.locations.unshift({ path: p, label: p.split('\\').filter(Boolean).pop() || p, detail: p, suggested: true, drive: false });
+          st.chosen.add(p);
+        }
+        render();
+      }).catch(e => { toast(e.message); closeLayer(layer); });
+    },
+  });
+
+  const body = () => $('#scan-body', layer.el);
+
+  function locRow(l) {
+    return `<button class="row" data-nav data-loc="${esc(l.path)}" aria-pressed="${st.chosen.has(l.path)}">
+      <span class="check"></span>
+      <span class="txt"><b>${esc(l.label)}</b><small>${esc(l.detail)}</small></span>
+      ${l.drive ? '<span class="badge slow">Pode demorar</span>' : ''}</button>`;
+  }
+
+  function render() {
+    const focusKey = keyOf(document.activeElement);
+    if (st.stage === 'pick') {
+      const places = st.locations.filter(l => !l.drive), drives = st.locations.filter(l => l.drive);
+      body().innerHTML = `
+        <h2>Procurar jogos no PC</h2>
+        <p class="lead">O Ludo olha pasta por pasta procurando jogos instalados e cria os atalhos na pasta da biblioteca para você. Depois é só jogar.</p>
+        <div class="callout"><b>Escolha bem onde procurar.</b> Procurar um disco inteiro pode levar vários minutos. Para terminar mais rápido, marque só os lugares onde seus jogos estão concentrados, como a pasta de jogos de um HD ou a biblioteca da Steam.</div>
+        <h3>Pastas</h3>
+        ${places.length ? places.map(locRow).join('') : '<p class="note">Nenhuma pasta de jogos conhecida foi encontrada. Escolha uma pasta ou um disco.</p>'}
+        <div class="actions"><button class="btn plain" data-nav data-act="other">Escolher outra pasta</button></div>
+        <h3>Discos inteiros</h3>
+        ${drives.map(locRow).join('')}
+        <h3>Depois</h3>
+        <button class="row" data-nav data-act="auto" aria-pressed="${st.auto}">
+          <span class="txt"><b>Procurar jogos novos nesses lugares sozinho</b><small>A cada poucas horas, em segundo plano e nunca com um jogo aberto. Jogos que você baixar aparecem na estante sem precisar fazer nada.</small></span>
+          <span class="switch"></span></button>
+        <div class="actions">
+          <button class="btn primary" data-nav data-act="start" id="scan-start">${glyph('a')}Procurar</button>
+          <button class="btn plain" data-nav data-act="close">Cancelar</button>
+        </div>`;
+      updatePickButton();
+    } else if (st.stage === 'scanning') {
+      body().innerHTML = `
+        <h2>Procurando jogos…</h2>
+        <p class="lead">Pode continuar usando o PC enquanto isso. Se demorar demais, pare e veja o que já foi encontrado.</p>
+        <div class="scan-stats">
+          <div><b id="scan-found">0</b><span>jogos encontrados</span></div>
+          <div><b id="scan-dirs">0</b><span>pastas olhadas</span></div>
+        </div>
+        <div class="scan-bar"><span></span></div>
+        <p class="scan-current" id="scan-current"></p>
+        <div class="actions"><button class="btn plain" data-nav data-act="stop">Parar e ver o que achou</button></div>`;
+    } else {
+      const info = st.info;
+      const sure = st.results.filter(r => r.kind === 'jogo'), maybe = st.results.filter(r => r.kind !== 'jogo');
+      const row = r => `<button class="row" data-nav data-pick="${esc(r.exe)}" aria-pressed="${st.picked.has(r.exe)}">
+          <span class="check"></span>
+          <span class="txt"><b>${esc(r.title)}</b><small>${esc(r.folder)} · ${esc(r.reason)}</small></span></button>`;
+      const head = st.results.length
+        ? `<h2>${st.results.length === 1 ? '1 jogo novo encontrado' : `${st.results.length} jogos novos encontrados`}</h2>`
+        : '<h2>Nenhum jogo novo encontrado</h2>';
+      const notes = [];
+      if (info.cancelled) notes.push('A procura foi interrompida: aqui está o que foi achado até então.');
+      if (info.known) notes.push(info.known === 1 ? 'Outro jogo encontrado já estava na estante (ou foi recusado antes).' : `Outros ${info.known} jogos encontrados já estavam na estante (ou foram recusados antes).`);
+      notes.push(`${info.dirs.toLocaleString('pt-BR')} pastas olhadas em ${fmtSeconds(info.seconds)}.`);
+      body().innerHTML = head + `
+        <p class="lead">${st.results.length
+          ? 'Marque o que deve ir para a estante. Os jogos desmarcados não são sugeridos de novo.'
+          : 'Tente outro lugar: escolha a pasta onde os jogos estão ou um disco inteiro.'} ${notes.join(' ')}</p>
+        ${sure.length ? `<h3>Jogos</h3>${sure.map(row).join('')}` : ''}
+        ${maybe.length ? `<h3>Talvez sejam jogos</h3><p class="note" style="margin-bottom:.8rem">Programas com bibliotecas usadas por jogos. Podem ser emuladores ou outros aplicativos: marque só o que for jogo.</p>${maybe.map(row).join('')}` : ''}
+        <div class="actions">
+          ${st.results.length ? `<button class="btn primary" data-nav data-act="add" id="scan-add">${glyph('a')}Adicionar</button>` : ''}
+          ${st.results.length > 1 ? '<button class="btn plain" data-nav data-act="all">Marcar todos</button><button class="btn plain" data-nav data-act="none">Desmarcar todos</button>' : ''}
+          <button class="btn plain" data-nav data-act="again">Procurar em outro lugar</button>
+          <button class="btn plain" data-nav data-act="close">${st.results.length ? 'Cancelar' : 'Fechar'}</button>
+        </div>`;
+      updateAddButton();
+    }
+    if (!restoreFocusIn(focusKey)) focusFirst(layer.el);
+    renderHints();
+  }
+
+  function restoreFocusIn(key) {
+    if (!key) return false;
+    const el = navigables(layer.el).find(x => keyOf(x) === key);
+    if (el) { focusEl(el, true); return true; }
+    return false;
+  }
+
+  function updatePickButton() {
+    const b = $('#scan-start', layer.el);
+    if (b) b.disabled = st.chosen.size === 0;
+  }
+
+  function updateAddButton() {
+    const b = $('#scan-add', layer.el);
+    if (!b) return;
+    const n = st.picked.size;
+    b.disabled = n === 0;
+    b.innerHTML = `${glyph('a')}${n === 1 ? 'Adicionar 1 jogo' : `Adicionar ${n} jogos`}`;
+  }
+
+  async function pickOther() {
+    const p = await call('pickScanFolder').catch(() => null);
+    if (!p) return;
+    if (!st.locations.some(l => l.path.toLowerCase() === p.toLowerCase()))
+      st.locations.unshift({ path: p, label: p.split('\\').filter(Boolean).pop() || p, detail: p, suggested: true, drive: false });
+    st.chosen.add(p);
+    render();
+    focusEl($(`[data-loc="${CSS.escape(p)}"]`, layer.el), true);
+  }
+
+  async function start() {
+    if (!st.chosen.size) return;
+    try {
+      await call('startScan', { paths: [...st.chosen], autoScan: st.auto });
+      st.scanning = true;
+      st.stage = 'scanning';
+      render();
+    } catch (e) { toast(e.message); }
+  }
+
+  async function add() {
+    const exes = st.results.filter(r => st.picked.has(r.exe)).map(r => r.exe);
+    const ignored = st.results.filter(r => r.kind === 'jogo' && !st.picked.has(r.exe)).map(r => r.exe);
+    if (!exes.length) return;
+    try {
+      const n = await call('addScanned', { exes, ignored });
+      closeLayer(layer);
+      toast(n === 1 ? '1 jogo adicionado. O Ludo está buscando a capa.' : `${n} jogos adicionados. O Ludo está buscando as capas.`);
+      S.tab = 'all';
+    } catch (e) { toast(e.message); }
+  }
+
+  scanUi = {
+    progress(m) {
+      if (st.stage !== 'scanning') return;
+      $('#scan-found', layer.el).textContent = m.found.toLocaleString('pt-BR');
+      $('#scan-dirs', layer.el).textContent = m.dirs.toLocaleString('pt-BR');
+      $('#scan-current', layer.el).textContent = m.current || '';
+    },
+    done(m) {
+      st.scanning = false;
+      st.info = m;
+      st.results = m.candidates;
+      st.picked = new Set(m.candidates.filter(c => c.kind === 'jogo').map(c => c.exe));
+      st.stage = 'results';
+      sfx('ok');
+      render();
+    },
+  };
+}
+
+function fmtSeconds(s) {
+  if (s < 60) return s <= 1 ? '1 segundo' : `${s} segundos`;
+  const m = Math.round(s / 60);
+  return m === 1 ? '1 minuto' : `${m} minutos`;
+}
+
 /* chave estável para recolocar o foco depois de redesenhar */
 function keyOf(el) {
   if (!el || !el.dataset) return null;
-  for (const k of ['toggle', 'accent', 'act', 'id', 'path', 'cand', 'url', 'v']) if (el.dataset[k]) return `${k}=${el.dataset[k]}|${el.dataset.act || ''}|${el.dataset.path || el.dataset.id || ''}`;
+  for (const k of ['toggle', 'accent', 'act', 'id', 'path', 'cand', 'url', 'v', 'loc', 'pick']) if (el.dataset[k]) return `${k}=${el.dataset[k]}|${el.dataset.act || ''}|${el.dataset.path || el.dataset.id || ''}`;
   return el.id ? '#' + el.id : null;
 }
 function restoreFocus(scope, key) {
@@ -1181,5 +1417,30 @@ function demoCall(type) {
   if (type === 'searchArt') return Promise.resolve([{ source: 'sgdb', id: 1, name: 'The Legend of Zelda: Ocarina of Time', year: '1998' }, { source: 'sgdb', id: 2, name: 'The Legend of Zelda: Ocarina of Time 3D', year: '2011' }]);
   if (type === 'artOptions') return Promise.resolve({ covers: [], heroes: [], logos: [] });
   if (type === 'toggleFavorite') return Promise.resolve();
+  if (type === 'scanLocations') return Promise.resolve({ saved: [], autoScan: false, ignored: 0, locations: [
+    { path: 'C:\\Program Files (x86)\\Steam\\steamapps\\common', label: 'Biblioteca da Steam', detail: 'C:\\Program Files (x86)\\Steam\\steamapps\\common', suggested: true, drive: false },
+    { path: 'D:\\Jogos', label: 'Jogos', detail: 'D:\\Jogos', suggested: true, drive: false },
+    { path: 'C:\\Users\\voce\\Downloads', label: 'Downloads', detail: 'C:\\Users\\voce\\Downloads', suggested: false, drive: false },
+    { path: 'C:\\', label: 'Windows (C:)', detail: 'Disco inteiro, 412 GB usados', suggested: false, drive: true },
+    { path: 'D:\\', label: 'Jogos (D:)', detail: 'Disco inteiro, 1,3 TB usados', suggested: false, drive: true },
+  ] });
+  if (type === 'startScan') {
+    let dirs = 0, found = 0;
+    const t = setInterval(() => {
+      dirs += 731; if (dirs % 3 === 0) found++;
+      scanUi?.progress({ dirs, found, current: 'D:\\Jogos\\Ship of Harkinian\\mods\\pasta-' + dirs });
+      if (dirs > 9000) {
+        clearInterval(t);
+        scanUi?.done({ cancelled: false, dirs, known: 2, seconds: 48, candidates: [
+          { exe: 'D:\\Jogos\\Ship of Harkinian\\soh.exe', folder: 'D:\\Jogos\\Ship of Harkinian', title: 'Ship of Harkinian', kind: 'jogo', reason: 'Port de console (dados .otr/.o2r)' },
+          { exe: 'D:\\Jogos\\Celeste\\Celeste.exe', folder: 'D:\\Jogos\\Celeste', title: 'Celeste', kind: 'jogo', reason: 'Instalado pelo GOG' },
+          { exe: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Hades\\x64\\Hades.exe', folder: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Hades', title: 'Hades', kind: 'jogo', reason: 'Biblioteca da Steam' },
+          { exe: 'D:\\Emuladores\\RetroArch\\retroarch.exe', folder: 'D:\\Emuladores\\RetroArch', title: 'RetroArch', kind: 'talvez', reason: 'Tem bibliotecas usadas por jogos (sdl2.dll)' },
+        ] });
+      }
+    }, 120);
+    return Promise.resolve(null);
+  }
+  if (type === 'addScanned') return Promise.resolve(3);
   return Promise.resolve(null);
 }

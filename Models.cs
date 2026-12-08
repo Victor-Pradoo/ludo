@@ -176,5 +176,12 @@ public sealed class Settings
     public bool Sounds { get; set; } = true;
     public List<string> LibraryFolders { get; set; } = new();
     public List<Association> Associations { get; set; } = new();
+    /// <summary>Lugares escolhidos na procura de jogos (pastas ou discos).</summary>
+    public List<string> ScanLocations { get; set; } = new();
+    /// <summary>Procurar jogos novos nesses lugares sozinho, de tempos em tempos.</summary>
+    public bool AutoScan { get; set; }
+    /// <summary>Executáveis que o usuário não quis adicionar: a procura não sugere de novo.</summary>
+    public List<string> ScanIgnored { get; set; } = new();
+    public DateTime? LastAutoScan { get; set; }
     public bool FirstRunDone { get; set; }
 }
