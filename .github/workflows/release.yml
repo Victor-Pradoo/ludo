@@ -1,0 +1,44 @@
+# Builds the Windows installer and publishes it as a GitHub release.
+# Triggered by pushing a version tag, for example:
+#   git tag v1.1.0
+#   git push origin v1.1.0
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: ./installer/build.ps1 -Version '${{ github.ref_name }}'
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $setup = Get-ChildItem installer/out/Ludo-Setup-*.exe | Select-Object -First 1
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $setup.FullName --clobber
+          } else {
+            gh release create $env:TAG $setup.FullName --title "Ludo $($env:TAG.TrimStart('v'))" --notes-file .github/release-notes.md
+          }

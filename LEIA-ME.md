@@ -4,13 +4,33 @@ Launcher de jogos para usar no sofá, com controle. É feito para ficar de fundo
 
 ## Instalar
 
-Precisa do .NET 10 (já está no seu PC) e do WebView2 (já vem no Windows 11).
+1. Baixe o **`Ludo-Setup-<versão>.exe`** na [versão mais recente](https://github.com/Victor-Pradoo/ludo/releases/latest).
+2. Execute. Ele instala só para o seu usuário, então não pede administrador, e já leva o .NET junto: não precisa baixar mais nada.
+3. Deixe marcado **"Iniciar o Ludo com o Windows"** para ele ficar em segundo plano, perto do relógio, e abrir com o botão Xbox ou PS. Dá para ligar e desligar depois em **Configurações**.
+
+Se aparecer **"O Windows protegeu o computador"** (o instalador não é assinado digitalmente), clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+**Atualizar:** rode o instalador novo por cima. Seus jogos e configurações continuam.
+
+**Desinstalar:** Configurações do Windows > **Aplicativos > Aplicativos instalados > Ludo > Desinstalar**. O desinstalador tira o programa, os atalhos e o início com o Windows, e pergunta se você quer apagar também a biblioteca do Ludo (lista de jogos, capas baixadas e configurações, em `%APPDATA%\Ludo`). Os jogos em si e a pasta `Documentos\Ludo\Biblioteca` nunca são apagados.
+
+Precisa do Windows 10 (1809 ou mais novo) ou 11, 64 bits, e do Microsoft Edge WebView2 Runtime, que já vem no Windows 11. O instalador avisa se ele estiver faltando.
+
+### A partir do código
+
+Com o .NET 10 SDK instalado, dentro da pasta do projeto:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\instalar.ps1 -IniciarComWindows
 ```
 
-Isso compila, copia para `%LOCALAPPDATA%\Programs\Ludo`, cria o atalho no Menu Iniciar e registra o Ludo para iniciar com o Windows em segundo plano (ícone perto do relógio). A opção de iniciar com o Windows também pode ser ligada e desligada em **Configurações**.
+Para gerar o instalador (precisa do Inno Setup 6: `winget install JRSoftware.InnoSetup`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\installer\build.ps1
+```
+
+Para publicar uma versão nova no GitHub, mude o `<Version>` no `Ludo.csproj` e envie uma tag (`git tag v1.1.0` e `git push origin v1.1.0`). O GitHub Actions gera o instalador e cria a release sozinho.
 
 **Importante:** o Windows abre a Xbox Game Bar quando você aperta o botão Xbox. Em **Configurações > Controle e sistema**, ligue "Botão Xbox não abre a Game Bar" para ficar só o Ludo.
 

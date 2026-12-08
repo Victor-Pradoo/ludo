@@ -11,6 +11,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Version>1.0.0</Version>
+    <ApplicationIcon>Assets\Ludo.ico</ApplicationIcon>
+    <DefaultItemExcludes>$(DefaultItemExcludes);installer\out\**</DefaultItemExcludes>
     <Product>Ludo</Product>
     <Description>Launcher de jogos para TV e controle</Description>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>

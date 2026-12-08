@@ -18,33 +18,22 @@ Put any file in it and play: executables, shortcuts, Steam/Epic links, ROMs, bat
 - **Play time tracking**, recent games, favorites.
 - **Your own look**: four themes, an accent color that follows the selected game's cover, and a `custom.css` file that overrides everything.
 
-## Requirements
-
-- Windows 10 or 11 (x64)
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build
-- [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (already included in Windows 11)
-
 ## Installation
 
-Clone the repository and run the install script from the project folder:
+1. Download **`Ludo-Setup-<version>.exe`** from the [latest release](https://github.com/Victor-Pradoo/ludo/releases/latest).
+2. Run it. It installs for your user only, so no administrator rights are needed, and .NET is included, so there is nothing else to download.
+3. Keep **"Iniciar o Ludo com o Windows"** (start Ludo with Windows) checked if you want Ludo to wait in the background and open with the Xbox or PS button.
 
-```powershell
-git clone https://github.com/Victor-Pradoo/ludo.git
-cd ludo
-powershell -ExecutionPolicy Bypass -File .\instalar.ps1 -IniciarComWindows
-```
+Windows may show **"Windows protected your PC"**, because the installer is not code-signed. Click **More info**, then **Run anyway**.
 
-The script:
+**Update**: run the newer installer over the old one. Your games and settings are kept.
 
-1. Closes Ludo if it is running.
-2. Builds a Release version and copies it to `%LOCALAPPDATA%\Programs\Ludo`.
-3. Creates a **Ludo** shortcut in the Start menu.
-4. With `-IniciarComWindows` ("start with Windows"), registers Ludo to start hidden when you sign in. You can also turn this on or off later in **Settings**.
-5. Starts Ludo.
+**Uninstall**: Windows **Settings > Apps > Installed apps > Ludo > Uninstall**. The uninstaller removes the program, its shortcuts and the start-with-Windows entry, then asks whether to also delete your Ludo library (game list, downloaded artwork and settings in `%APPDATA%\Ludo`). Your games and the `Documents\Ludo\Biblioteca` folder are never deleted.
 
-To update, pull the latest changes and run the same command again. Your library and settings are kept.
+### Requirements
 
-To uninstall, quit Ludo from its tray icon, then delete `%LOCALAPPDATA%\Programs\Ludo`, the Start menu shortcut, the `Ludo` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, and, if you want to remove your data too, `%APPDATA%\Ludo`.
+- Windows 10 (version 1809 or later) or Windows 11, x64
+- [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), already included in Windows 11 and in up-to-date Windows 10. The installer warns you if it is missing.
 
 ### Recommended: stop the Xbox button from opening the Game Bar
 
@@ -52,9 +41,40 @@ By default Windows opens the Xbox Game Bar when you press the Xbox button, so it
 
 ## Building from source
 
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
 ```powershell
+git clone https://github.com/Victor-Pradoo/ludo.git
+cd ludo
 dotnet build -c Release
 dotnet run
+```
+
+To install your own build without the installer (framework-dependent, so it needs the .NET 10 Desktop Runtime), run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\instalar.ps1 -IniciarComWindows
+```
+
+It builds Ludo, copies it to `%LOCALAPPDATA%\Programs\Ludo`, creates a Start menu shortcut and, with `-IniciarComWindows`, registers Ludo to start with Windows.
+
+### Building the installer
+
+The installer is made with [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\installer\build.ps1
+```
+
+This publishes a self-contained build and writes `installer\out\Ludo-Setup-<version>.exe`. The version comes from `<Version>` in `Ludo.csproj`.
+
+### Publishing a release
+
+Pushing a version tag makes the [Release workflow](.github/workflows/release.yml) build the installer on GitHub Actions and attach it to a new GitHub release:
+
+```powershell
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 Set the `LUDO_DATA` environment variable to a folder to keep a separate library, settings and WebView2 profile while testing.

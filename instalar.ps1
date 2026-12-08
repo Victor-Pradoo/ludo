@@ -1,4 +1,4 @@
-# Instala o Ludo em %LOCALAPPDATA%\Programs\Ludo, cria o atalho no Menu Iniciar
+﻿# Instala o Ludo em %LOCALAPPDATA%\Programs\Ludo, cria o atalho no Menu Iniciar
 # e (com -IniciarComWindows) registra o Ludo para abrir em segundo plano junto com o Windows.
 #
 #   powershell -ExecutionPolicy Bypass -File .\instalar.ps1 -IniciarComWindows
